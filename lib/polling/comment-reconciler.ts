@@ -208,7 +208,9 @@ async function sweepCampaign({
     // keyword, and (c) have no reply from the account owner yet.
     const needsAction = comments.filter((c) => {
       const authorId = c.from?.id;
+      const ownName = account.username?.toLowerCase();
       if (!authorId || authorId === account.instagramId) return false;
+      if (ownName && c.from?.username?.toLowerCase() === ownName) return false;
 
       const matched = automation.matchAnyWord
         ? true
@@ -221,7 +223,9 @@ async function sweepCampaign({
       stat.matched += 1;
 
       const ownerReplied = (c.replies?.data ?? []).some(
-        (r) => r.from?.id === account.instagramId
+        (r) =>
+          r.from?.id === account.instagramId ||
+          (!!ownName && r.from?.username?.toLowerCase() === ownName)
       );
       if (ownerReplied) {
         stat.alreadyReplied += 1;

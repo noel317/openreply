@@ -322,6 +322,22 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
   });
 
   for (const automation of automations) {
+    // Never act on the connected account's own comments or replies. Some
+    // providers (Zernio) report the account's own comments under its
+    // Instagram Business Account id rather than the stored user id, so the
+    // id check upstream misses them; compare usernames as well. Without this,
+    // a public reply is seen as a new comment and the campaign replies to
+    // itself in a loop.
+    const ownUsername = automation.instagramAccount?.username?.toLowerCase();
+    if (
+      commenterId === automation.instagramAccount?.instagramId ||
+      (ownUsername &&
+        commenterName &&
+        commenterName.replace(/^@/, "").toLowerCase() === ownUsername)
+    ) {
+      continue;
+    }
+
     // "Any word" campaigns fire on every comment; otherwise require a keyword hit.
     const matchResult = automation.matchAnyWord
       ? { matched: true, matchedKeyword: null }
