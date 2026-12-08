@@ -277,6 +277,37 @@ function connectionScope(data: DmQueueJob) {
   return data.accountConnectionId ? { instagramAccountId: data.accountConnectionId } : {};
 }
 
+function normalizeReplyText(text: string): string {
+  return text.toLowerCase().replace(/https?:\/\/\S+/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function isOwnPublicReply(
+  commentText: string | null | undefined,
+  automation: { publicReplyMessages: string[]; publicReplyMessage?: string | null }
+): boolean {
+  if (!commentText) return false;
+  const text = normalizeReplyText(commentText);
+  if (!text) return false;
+  const templates = [
+    ...automation.publicReplyMessages,
+    ...(automation.publicReplyMessage ? [automation.publicReplyMessage] : []),
+  ];
+  return templates.some((template) => {
+    const parts = template
+      .split(/\{[^}]*\}/)
+      .map(normalizeReplyText)
+      .filter(Boolean);
+    if (parts.length === 0) return false;
+    let pos = 0;
+    for (const part of parts) {
+      const idx = text.indexOf(part, pos);
+      if (idx === -1) return false;
+      pos = idx + part.length;
+    }
+    return true;
+  });
+}
+
 async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
   const {
     instagramAccountId,
@@ -335,6 +366,12 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         commenterName &&
         commenterName.replace(/^@/, "").toLowerCase() === ownUsername)
     ) {
+      continue;
+    }
+    // Zernio often omits the author's username, so also recognise our own
+    // public replies by their text: a comment that matches one of this
+    // campaign's reply templates is the campaign talking to itself.
+    if (isOwnPublicReply(commentText, automation)) {
       continue;
     }
 
